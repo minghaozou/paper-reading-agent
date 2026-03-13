@@ -1,0 +1,6 @@
+requests
+beautifulsoup4
+pypdf
+openai
+tqdm
+python-dotenv
