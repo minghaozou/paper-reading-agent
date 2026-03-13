@@ -1,0 +1,13 @@
+# 01_big_picture
+
+- What problem is being solved? The paper tackles how to schedule LLM inference so that GPUs are kept busy and total completion time (makespan) for a batch of requests is minimized. The core difficulty is the alternation between two incompatible work types—prefill (compute- and bandwidth-heavy context processing) and decode (short, iterative, per-token generation)—under a continuous-batching, PD-competition regime where only one of the two stages can run at a time on a node.
+
+- Why is it important? In production LLM serving, even small percentages of idle time (“bubbles”) translate into large cost and latency penalties. The paper documents real idle rates around 20% and argues that a few-percent improvement in utilization yields billion-dollar-scale savings at industry scope. Further, LLM serving requires decisions at millisecond timescales (on the order of 10 ms), which rules out heavy exact optimization in the loop.
+
+- What is the key idea? Formulate the full inference-scheduling problem as a mixed-integer program (MIP) that captures: (i) assigning each request to a client, (ii) staging decisions across alternating prefill/decode "bins," (iii) capacity and timing couplings. Then, because the MIP is intractable in real time, decompose the problem into:
+  1) an offline load-balancing phase (Minimizing Makespan Bin Packing) that spreads expected decode work across clients and gives a theoretical lower bound, and
+  2) two online heuristics: (a) request-level sorting and work stealing to keep clients busy, and (b) iteration-level preemption that decides when to switch from decoding to a prefill bin (or vice versa) via a light Lagrangian-style cost comparison.
+
+- What are the main claims? On LLaMA-65B with GSM8K (1,319 requests, ~200 concurrent clients), the hybrid method raises utilization from 80.2% to 89.1% and cuts total wall-clock from 201.00 s to 190.58 s. Across 100 randomized cases, it improves utilization by ~8% on average. Online decisions can be computed within 5 ms (satisfying sub-10 ms decision latency).
+
+- What intuition do the arguments capture? Think of the system as many two-stage jobs (prefill then decode), but only one global stage can run at a time on the node. Decode proceeds in short, synchronized slices (one token per active request per slice), so frequent, bad switching or poor request assignment easily creates bubbles. The offline phase evens out heavy-tailed decode loads; the online request heuristic reduces idleness by opportunistic stealing; the iteration-level heuristic delays prefill unless its marginal cost is lower than continuing decode right now.
